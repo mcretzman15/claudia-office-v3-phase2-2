@@ -1,0 +1,725 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Claudia's Virtual Office - Phase 2.2</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: linear-gradient(135deg, #0f0f1e 0%, #1a1a3e 100%);
+      color: #fff;
+      overflow: hidden;
+      height: 100vh;
+    }
+
+    #game-container {
+      width: 100vw;
+      height: 100vh;
+      position: relative;
+    }
+
+    /* Header */
+    #header {
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      padding: 20px 30px;
+      background: linear-gradient(to bottom, rgba(0,0,0,0.8) 0%, transparent 100%);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      z-index: 100;
+    }
+
+    #header h1 {
+      font-size: 20px;
+      font-weight: 600;
+      color: #ffd700;
+      letter-spacing: 1px;
+    }
+
+    #clock {
+      font-size: 16px;
+      color: #888;
+      font-family: 'SF Mono', Monaco, monospace;
+    }
+
+    /* Isometric World */
+    #isometric-world {
+      position: absolute;
+      inset: 0;
+      perspective: 2000px;
+      overflow: hidden;
+    }
+
+    #ground-layer {
+      position: absolute;
+      left: 50%; top: 50%;
+      transform: translate(-50%, -50%) rotateX(60deg);
+      width: 800px; height: 600px;
+    }
+
+    .ground-tile {
+      position: absolute;
+      width: 64px; height: 64px;
+      background: linear-gradient(135deg, #1a1a2e 0%, #2d2d4a 100%);
+      border: 1px solid rgba(255,255,255,0.05);
+      transform: rotateZ(45deg);
+    }
+
+    /* Buildings */
+    .building {
+      position: absolute;
+      cursor: pointer;
+      transition: all 0.3s ease;
+      z-index: 10;
+    }
+
+    .building:hover { transform: scale(1.05); }
+    .building.active {
+      filter: brightness(1.4) drop-shadow(0 0 30px currentColor);
+      transform: scale(1.08);
+    }
+    .building.inactive { filter: brightness(0.5); }
+
+    /* LEFT BUILDING = Stormbreaker (Blue) */
+    #stormbreaker-building {
+      left: 15%;
+      top: 35%;
+      color: #4a90d9;
+    }
+
+    /* RIGHT BUILDING = TextEvidence (Green) */
+    #textevidence-building {
+      right: 15%;
+      top: 35%;
+      color: #7cb342;
+    }
+
+    .building-sprite {
+      position: relative;
+      width: 120px; height: 160px;
+    }
+
+    .building-base, .building-mid, .building-top {
+      position: absolute;
+      left: 50%;
+      transform: translateX(-50%);
+      border-radius: 4px;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+    }
+
+    #stormbreaker-building .building-base,
+    #stormbreaker-building .building-mid,
+    #stormbreaker-building .building-top {
+      background: linear-gradient(135deg, #4a90d9 0%, #2c5aa0 100%);
+    }
+
+    #stormbreaker-building .building-base { width: 100px; height: 60px; bottom: 0; }
+    #stormbreaker-building .building-mid { width: 80px; height: 50px; bottom: 60px; }
+    #stormbreaker-building .building-top { width: 60px; height: 50px; bottom: 110px; }
+
+    #textevidence-building .building-base,
+    #textevidence-building .building-mid,
+    #textevidence-building .building-top {
+      background: linear-gradient(135deg, #7cb342 0%, #558b2f 100%);
+    }
+
+    #textevidence-building .building-base { width: 100px; height: 60px; bottom: 0; }
+    #textevidence-building .building-mid { width: 80px; height: 50px; bottom: 60px; }
+    #textevidence-building .building-top { width: 60px; height: 50px; bottom: 110px; }
+
+    .building-sign {
+      position: absolute;
+      bottom: 20px; left: 50%;
+      transform: translateX(-50%);
+      background: rgba(0,0,0,0.8);
+      padding: 4px 12px;
+      border-radius: 4px;
+      font-size: 12px; font-weight: bold;
+    }
+
+    .building-label {
+      position: absolute;
+      bottom: -30px; left: 50%;
+      transform: translateX(-50%);
+      font-size: 14px; font-weight: 500;
+      white-space: nowrap;
+      text-shadow: 0 2px 4px rgba(0,0,0,0.5);
+    }
+
+    .building.active .building-label {
+      color: #ffd700;
+      font-size: 16px;
+      text-shadow: 0 0 15px currentColor;
+    }
+
+    .lightning-bolt {
+      position: absolute;
+      top: -40px; right: -10px;
+      font-size: 28px;
+      animation: flash 2s infinite;
+    }
+
+    @keyframes flash {
+      0%, 90%, 100% { opacity: 0.3; transform: scale(1); }
+      95% { opacity: 1; transform: scale(1.2); }
+    }
+
+    /* Panels */
+    .panel {
+      position: absolute;
+      right: 20px; top: 80px;
+      width: 320px;
+      background: rgba(15, 15, 30, 0.98);
+      border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 16px;
+      padding: 24px;
+      backdrop-filter: blur(20px);
+      transform: translateX(360px);
+      transition: transform 0.3s ease;
+      z-index: 200;
+    }
+
+    .panel.show { transform: translateX(0); }
+
+    .panel-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 20px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid rgba(255,255,255,0.1);
+    }
+
+    .panel-title { font-size: 18px; font-weight: 600; }
+    .panel-close {
+      background: none; border: none;
+      color: #888; font-size: 28px;
+      cursor: pointer; transition: color 0.2s;
+    }
+    .panel-close:hover { color: #fff; }
+
+    #stormbreaker-panel .panel-title { color: #4a90d9; }
+    #stormbreaker-panel { border-color: rgba(74, 144, 217, 0.3); }
+
+    #textevidence-panel .panel-title { color: #7cb342; }
+    #textevidence-panel { border-color: rgba(124, 179, 66, 0.3); }
+
+    .stat-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 0;
+      border-bottom: 1px solid rgba(255,255,255,0.05);
+    }
+
+    .stat-label { color: #888; font-size: 14px; }
+    .stat-value { font-size: 14px; font-weight: 500; }
+
+    .status-dot {
+      display: inline-block;
+      width: 8px; height: 8px;
+      background: #7cb342;
+      border-radius: 50%;
+      margin-right: 6px;
+    }
+
+    .activity-section { margin-top: 20px; }
+    .activity-section h4 {
+      color: #888; font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 1.5px;
+      margin-bottom: 12px;
+    }
+
+    .activity-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      background: rgba(255,255,255,0.05);
+      border-radius: 8px;
+      margin-bottom: 8px;
+      font-size: 13px;
+    }
+
+    .activity-time { color: #666; font-size: 11px; min-width: 70px; }
+
+    /* CLAUDIA - Center start, walks to buildings */
+    #claudia {
+      position: absolute;
+      left: calc(50% - 20px);
+      top: 50%;
+      width: 40px; height: 60px;
+      z-index: 50;
+      transition: left 1.5s cubic-bezier(0.4, 0, 0.2, 1), 
+                  top 1.5s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    #claudia.walking {
+      animation: walk-bob 0.3s infinite;
+    }
+
+    #claudia.walking .shadow {
+      animation: shadow-shrink 0.3s infinite;
+    }
+
+    @keyframes walk-bob {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-12px); }
+    }
+
+    @keyframes shadow-shrink {
+      0%, 100% { transform: translateX(-50%) scale(1); opacity: 0.3; }
+      50% { transform: translateX(-50%) scale(0.7); opacity: 0.15; }
+    }
+
+    #claudia.facing-left .character-sprite { transform: scaleX(-1); }
+    #claudia.facing-right .character-sprite { transform: scaleX(1); }
+
+    .character-sprite {
+      position: relative;
+      width: 100%; height: 100%;
+      transition: transform 0.3s ease;
+    }
+
+    .crown {
+      position: absolute;
+      top: 0; left: 50%;
+      transform: translateX(-50%);
+      width: 30px; height: 15px;
+    }
+
+    .crown-point {
+      position: absolute;
+      bottom: 0;
+      width: 0; height: 0;
+      border-left: 5px solid transparent;
+      border-right: 5px solid transparent;
+      border-bottom: 10px solid #ffd700;
+    }
+
+    .crown-point:nth-child(1) { left: 0; }
+    .crown-point:nth-child(2) { left: 50%; transform: translateX(-50%); border-bottom-width: 14px; }
+    .crown-point:nth-child(3) { right: 0; }
+
+    .hair-back {
+      position: absolute;
+      top: 10px; left: 50%;
+      transform: translateX(-50%);
+      width: 32px; height: 30px;
+      background: #2c1810;
+      border-radius: 50% 50% 40% 40%;
+    }
+
+    .face {
+      position: absolute;
+      top: 12px; left: 50%;
+      transform: translateX(-50%);
+      width: 28px; height: 28px;
+      background: #fdbcb4;
+      border-radius: 50%;
+    }
+
+    .eyes {
+      position: absolute;
+      top: 10px; left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      gap: 6px;
+    }
+
+    .eye {
+      width: 5px; height: 5px;
+      background: #000;
+      border-radius: 50%;
+      animation: blink 4s infinite;
+    }
+
+    @keyframes blink {
+      0%, 96%, 100% { transform: scaleY(1); }
+      98% { transform: scaleY(0.1); }
+    }
+
+    .body {
+      position: absolute;
+      top: 35px; left: 50%;
+      transform: translateX(-50%);
+      width: 24px; height: 25px;
+      background: #4a90d9;
+      border-radius: 10px 10px 4px 4px;
+    }
+
+    .sash {
+      position: absolute;
+      top: 50%; left: 0; right: 0;
+      height: 6px;
+      display: flex;
+    }
+
+    .sash-green { flex: 1; background: #7cb342; }
+    .sash-white { flex: 1; background: #fff; }
+    .sash-red { flex: 1; background: #e53935; }
+
+    .shadow {
+      position: absolute;
+      bottom: -8px; left: 50%;
+      transform: translateX(-50%);
+      width: 30px; height: 8px;
+      background: rgba(0,0,0,0.3);
+      border-radius: 50%;
+    }
+
+    #claudia-status {
+      position: absolute;
+      bottom: 30px; left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 15px;
+      background: rgba(15, 15, 30, 0.9);
+      padding: 14px 24px;
+      border-radius: 30px;
+      border: 1px solid rgba(255,255,255,0.1);
+      backdrop-filter: blur(10px);
+      z-index: 100;
+    }
+
+    #claudia-avatar { font-size: 24px; }
+    #claudia-speech { font-size: 14px; color: #ccc; }
+
+    @media (max-width: 768px) {
+      .panel { width: 280px; right: 10px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="game-container">
+    <!-- Header -->
+    <div id="header">
+      <h1>🏰 CLAUDIA'S VIRTUAL OFFICE v3.2.2</h1>
+      <div id="clock">--:--:--</div>
+    </div>
+
+    <!-- Stormbreaker Panel (Blue) -->
+    <div id="stormbreaker-panel" class="panel">
+      <div class="panel-header">
+        <h2 class="panel-title">Stormbreaker Digital</h2>
+        <button class="panel-close" onclick="closePanel('stormbreaker')">×</button>
+      </div>
+      <div class="panel-content">
+        <div class="stat-row">
+          <span class="stat-label">Status:</span>
+          <span class="stat-value"><span class="status-dot"></span>Active</span>
+        </div>
+        <div class="stat-row">
+          <span class="stat-label">Activity:</span>
+          <span class="stat-value">Working on SEO campaigns</span>
+        </div>
+        <div class="stat-row">
+          <span class="stat-label">Files Today:</span>
+          <span class="stat-value">5</span>
+        </div>
+        <div class="stat-row">
+          <span class="stat-label">Commits Today:</span>
+          <span class="stat-value">2</span>
+        </div>
+        <div class="stat-row">
+          <span class="stat-label">Active Projects:</span>
+          <span class="stat-value">3</span>
+        </div>
+        <div class="activity-section">
+          <h4>Recent Activity</h4>
+          <div class="activity-item">
+            <span class="activity-time">2 min ago</span>
+            <span class="activity-text">Edited client-report.docx</span>
+          </div>
+          <div class="activity-item">
+            <span class="activity-time">15 min ago</span>
+            <span class="activity-text">Committed: "Fix bug #123"</span>
+          </div>
+          <div class="activity-item">
+            <span class="activity-time">1 hour ago</span>
+            <span class="activity-text">Created: new-campaign.html</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TextEvidence Panel (Green) -->
+    <div id="textevidence-panel" class="panel">
+      <div class="panel-header">
+        <h2 class="panel-title">TextEvidence</h2>
+        <button class="panel-close" onclick="closePanel('textevidence')">×</button>
+      </div>
+      <div class="panel-content">
+        <div class="stat-row">
+          <span class="stat-label">Status:</span>
+          <span class="stat-value"><span class="status-dot"></span>Active</span>
+        </div>
+        <div class="stat-row">
+          <span class="stat-label">Activity:</span>
+          <span class="stat-value">Working on legal text analysis</span>
+        </div>
+        <div class="stat-row">
+          <span class="stat-label">Files Today:</span>
+          <span class="stat-value">5</span>
+        </div>
+        <div class="stat-row">
+          <span class="stat-label">Commits Today:</span>
+          <span class="stat-value">2</span>
+        </div>
+        <div class="stat-row">
+          <span class="stat-label">Active Projects:</span>
+          <span class="stat-value">3</span>
+        </div>
+        <div class="activity-section">
+          <h4>Recent Activity</h4>
+          <div class="activity-item">
+            <span class="activity-time">2 min ago</span>
+            <span class="activity-text">Edited client-report.docx</span>
+          </div>
+          <div class="activity-item">
+            <span class="activity-time">15 min ago</span>
+            <span class="activity-text">Committed: "Fix bug #123"</span>
+          </div>
+          <div class="activity-item">
+            <span class="activity-time">1 hour ago</span>
+            <span class="activity-text">Created: new-campaign.html</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Isometric World -->
+    <div id="isometric-world">
+      <div id="ground-layer"></div>
+
+      <!-- LEFT SIDE: Stormbreaker Building (Blue) -->
+      <div id="stormbreaker-building" class="building" onclick="walkToBuilding('stormbreaker')">
+        <div class="building-sprite">
+          <div class="building-base"></div>
+          <div class="building-mid"></div>
+          <div class="building-top"></div>
+          <div class="building-sign">SB</div>
+          <div class="lightning-bolt">⚡</div>
+        </div>
+        <div class="building-label">Stormbreaker</div>
+      </div>
+
+      <!-- RIGHT SIDE: TextEvidence Building (Green) -->
+      <div id="textevidence-building" class="building" onclick="walkToBuilding('textevidence')">
+        <div class="building-sprite">
+          <div class="building-base"></div>
+          <div class="building-mid"></div>
+          <div class="building-top"></div>
+          <div class="building-sign">TE</div>
+        </div>
+        <div class="building-label">TextEvidence</div>
+      </div>
+
+      <!-- Claudia Character -->
+      <div id="claudia" class="facing-right">
+        <div class="character-sprite">
+          <div class="crown">
+            <div class="crown-point"></div>
+            <div class="crown-point"></div>
+            <div class="crown-point"></div>
+          </div>
+          <div class="hair-back"></div>
+          <div class="face">
+            <div class="eyes">
+              <div class="eye"></div>
+              <div class="eye"></div>
+            </div>
+          </div>
+          <div class="body">
+            <div class="sash">
+              <div class="sash-green"></div>
+              <div class="sash-white"></div>
+              <div class="sash-red"></div>
+            </div>
+          </div>
+          <div class="shadow"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Claudia Status -->
+    <div id="claudia-status">
+      <div id="claudia-avatar">👑</div>
+      <div id="claudia-speech">Click a building and I'll walk there!</div>
+    </div>
+  </div>
+
+  <script>
+    // Clock
+    function updateClock() {
+      document.getElementById('clock').textContent = new Date().toLocaleTimeString();
+    }
+    updateClock();
+    setInterval(updateClock, 1000);
+
+    let currentLocation = 'center';
+    let isWalking = false;
+
+    // Get precise building positions
+    function getBuildingPosition(building) {
+      const container = document.getElementById('game-container');
+      const containerWidth = container.offsetWidth;
+      const containerHeight = container.offsetHeight;
+      
+      // Define positions as percentages of screen
+      // These match the CSS left/right: 15% for each building
+      if (building === 'stormbreaker') {
+        // LEFT building (Stormbreaker) = 15% from left edge
+        return {
+          left: containerWidth * 0.15 + 40, // Building center + offset
+          top: containerHeight * 0.35 + 80  // In front of building
+        };
+      } else {
+        // RIGHT building (TextEvidence) = 15% from right edge
+        return {
+          left: containerWidth * 0.85 - 80, // Building center - offset
+          top: containerHeight * 0.35 + 80  // In front of building
+        };
+      }
+    }
+
+    // Walk to building function
+    function walkToBuilding(building) {
+      console.log('Clicked building:', building);
+      
+      if (isWalking) {
+        console.log('Already walking, ignoring click');
+        return;
+      }
+      
+      if (currentLocation === building) {
+        console.log('Already at', building, ', opening panel');
+        openPanel(building);
+        return;
+      }
+      
+      isWalking = true;
+      const claudia = document.getElementById('claudia');
+      const buildingName = building === 'stormbreaker' ? 'Stormbreaker' : 'TextEvidence';
+      
+      // Update speech
+      document.getElementById('claudia-speech').textContent = 
+        `Walking to ${buildingName}... 🚶‍♀️`;
+      
+      // Close any open panels
+      closeAllPanels();
+      
+      // Get target position
+      const targetPos = getBuildingPosition(building);
+      console.log('Target position:', targetPos);
+      
+      // Determine direction
+      const currentLeft = parseInt(claudia.style.left) || (window.innerWidth / 2);
+      
+      if (targetPos.left < currentLeft) {
+        claudia.classList.remove('facing-right');
+        claudia.classList.add('facing-left');
+        console.log('Facing LEFT');
+      } else {
+        claudia.classList.remove('facing-left');
+        claudia.classList.add('facing-right');
+        console.log('Facing RIGHT');
+      }
+      
+      // Start walking animation
+      claudia.classList.add('walking');
+      
+      // Move Claudia
+      claudia.style.left = targetPos.left + 'px';
+      claudia.style.top = targetPos.top + 'px';
+      
+      // Update building highlights
+      updateBuildingHighlights(building);
+      
+      // When arrival completes
+      setTimeout(() => {
+        claudia.classList.remove('walking');
+        isWalking = false;
+        currentLocation = building;
+        
+        // Open panel
+        openPanel(building);
+        
+        // Update speech
+        document.getElementById('claudia-speech').textContent = 
+          `Welcome to ${buildingName}! 🏢`;
+        
+        console.log('Arrived at', building);
+      }, 1500);
+    }
+
+    // Update building highlights
+    function updateBuildingHighlights(activeBuilding) {
+      const stormbreaker = document.getElementById('stormbreaker-building');
+      const textevidence = document.getElementById('textevidence-building');
+      
+      stormbreaker.classList.remove('active', 'inactive');
+      textevidence.classList.remove('active', 'inactive');
+      
+      if (activeBuilding === 'stormbreaker') {
+        stormbreaker.classList.add('active');
+        textevidence.classList.add('inactive');
+        console.log('Stormbreaker ACTIVE, TextEvidence inactive');
+      } else if (activeBuilding === 'textevidence') {
+        textevidence.classList.add('active');
+        stormbreaker.classList.add('inactive');
+        console.log('TextEvidence ACTIVE, Stormbreaker inactive');
+      }
+    }
+
+    // Panel functions
+    function openPanel(building) {
+      document.getElementById(building + '-panel').classList.add('show');
+    }
+
+    function closePanel(building) {
+      document.getElementById(building + '-panel').classList.remove('show');
+      document.getElementById('claudia-speech').textContent = 
+        'Click a building and I\'ll walk there!';
+    }
+
+    function closeAllPanels() {
+      document.querySelectorAll('.panel').forEach(panel => {
+        panel.classList.remove('show');
+      });
+    }
+
+    // Close panels on Escape key
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        closeAllPanels();
+        document.getElementById('claudia-speech').textContent = 
+          'Click a building and I\'ll walk there!';
+      }
+    });
+
+    // Generate ground tiles
+    function generateGround() {
+      const groundLayer = document.getElementById('ground-layer');
+      for (let row = 0; row < 12; row++) {
+        for (let col = 0; col < 16; col++) {
+          const tile = document.createElement('div');
+          tile.className = 'ground-tile';
+          tile.style.left = (col * 64) + 'px';
+          tile.style.top = (row * 64) + 'px';
+          groundLayer.appendChild(tile);
+        }
+      }
+    }
+    
+    // Initialize
+    window.addEventListener('load', generateGround);
+  </script>
+</body>
+</html>
